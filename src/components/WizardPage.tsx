@@ -1,0 +1,655 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Lock,
+  Monitor,
+  Smartphone,
+} from 'lucide-react';
+import type {
+  BusinessCard,
+  CardAppearance,
+  GuildType,
+  PlanId,
+  QrConfig,
+  TemplateId,
+} from '../types';
+import { GUILD_PRESETS, resolveTemplateConfig } from '../templates/registry';
+import {
+  canCreateAnotherCard,
+  getPlanConfig,
+  isTemplateAllowedOnPlan,
+} from '../lib/plans';
+import { cardRepository } from '../lib/repository';
+import { resolveQrConfig } from '../lib/qr';
+import { generateSlugFromName, toEnglishDigits } from '../lib/slug';
+import { copyToClipboard, getPublicCardUrl } from '../lib/share';
+import { CardRenderer } from './CardRenderer';
+import { QrStudio } from './QrStudio';
+import { WizardStep1 } from './WizardStep1';
+import { WizardStep2 } from './WizardStep2';
+import { WizardStep3 } from './WizardStep3';
+import { WizardStep4 } from './WizardStep4';
+
+interface WizardPageProps {
+  initialGuild?: GuildType;
+  initialTemplateId?: TemplateId;
+  editingCard?: BusinessCard | null;
+  userPlan?: PlanId;
+  savedCardCount?: number;
+  isAuthenticated?: boolean;
+  onRequireAuth?: (reason?: string) => void;
+  onOpenPricing?: () => void;
+  onSaved: (saved: BusinessCard) => void;
+  onOpenCard: (slug: string) => void;
+  onOpenPrint: (card: BusinessCard) => void;
+  onCancel: () => void;
+}
+
+const STEPS = [
+  { id: 1, title: 'صنف و قالب' },
+  { id: 2, title: 'اطلاعات تماس' },
+  { id: 3, title: 'تصاویر و شبکه‌ها' },
+  { id: 4, title: 'ظاهر و انتشار' },
+];
+
+function createEmptyDraft(
+  guild: GuildType = 'shop',
+  templateId: TemplateId = 'glass'
+): BusinessCard {
+  const tpl = resolveTemplateConfig(templateId);
+  const now = new Date().toISOString();
+  return {
+    id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    slug: '',
+    guild,
+    templateId: tpl.id,
+    fullName: '',
+    jobTitle: '',
+    companyName: '',
+    bio: '',
+    phone: '',
+    email: '',
+    website: '',
+    address: '',
+    bankCardNumber: '',
+    workingHours: '',
+    socials: {},
+    maps: {},
+    appearance: { ...tpl.defaultAppearance },
+    qr: resolveQrConfig(),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export const WizardPage: React.FC<WizardPageProps> = ({
+  initialGuild,
+  initialTemplateId,
+  editingCard,
+  userPlan = 'free',
+  savedCardCount = 0,
+  isAuthenticated = false,
+  onRequireAuth,
+  onOpenPricing,
+  onSaved,
+  onOpenCard,
+  onOpenPrint,
+  onCancel,
+}) => {
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState<BusinessCard>(() => {
+    if (editingCard) return editingCard;
+    return createEmptyDraft(
+      initialGuild ?? 'shop',
+      initialTemplateId ?? 'glass'
+    );
+  });
+
+  const [step2Errors, setStep2Errors] = useState<Record<string, string>>({});
+  const [slugError, setSlugError] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [publishedCard, setPublishedCard] = useState<BusinessCard | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<'mobile' | 'desktop'>(
+    'desktop'
+  );
+
+  const planConfig = getPlanConfig(userPlan);
+  const quotaReached = !editingCard && !canCreateAnotherCard(userPlan, savedCardCount);
+  const templateBlocked = !isTemplateAllowedOnPlan(userPlan, draft.templateId);
+
+  useEffect(() => {
+    if (editingCard) {
+      setDraft(editingCard);
+    }
+  }, [editingCard]);
+
+  const updateDraft = (patch: Partial<BusinessCard>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSelectGuild = (guild: GuildType) => {
+    updateDraft({ guild });
+  };
+
+  const handleSelectTemplate = (templateId: TemplateId) => {
+    const tpl = resolveTemplateConfig(templateId);
+    setDraft((prev) => ({
+      ...prev,
+      templateId: tpl.id,
+      appearance: { ...tpl.defaultAppearance },
+    }));
+  };
+
+  const handleFillGuildSample = (guildId: GuildType) => {
+    const preset = GUILD_PRESETS.find((g) => g.id === guildId);
+    if (!preset) return;
+    setDraft((prev) => ({
+      ...prev,
+      ...preset.sampleData,
+      slug: prev.slug || generateSlugFromName(preset.sampleData.fullName),
+    }));
+  };
+
+  const handleChangeAppearance = (patch: Partial<CardAppearance>) => {
+    setDraft((prev) => ({
+      ...prev,
+      appearance: { ...prev.appearance, ...patch },
+    }));
+  };
+
+  const handleResetAppearance = () => {
+    const tpl = resolveTemplateConfig(draft.templateId);
+    setDraft((prev) => ({
+      ...prev,
+      appearance: { ...tpl.defaultAppearance },
+    }));
+  };
+
+  const validateStep2 = (): boolean => {
+    const errs: Record<string, string> = {};
+    if (!draft.fullName.trim()) {
+      errs.fullName = 'لطفاً نام یا عنوان کسب‌وکار را وارد کنید.';
+    }
+    const digits = toEnglishDigits(draft.phone || '').replace(/\D/g, '');
+    if (digits.length < 7) {
+      errs.phone = 'لطفاً شماره تماس معتبر وارد کنید.';
+    }
+    setStep2Errors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleNext = async () => {
+    if (step === 2 && !validateStep2()) {
+      return;
+    }
+
+    if (step === 3 && !draft.slug) {
+      updateDraft({
+        slug: generateSlugFromName(draft.fullName || draft.companyName || 'kart'),
+      });
+    }
+
+    if (step < 4) {
+      setStep((s) => s + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handlePrev = () => {
+    if (step > 1) {
+      setStep((s) => s - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      onCancel();
+    }
+  };
+
+  const handlePublish = async () => {
+    setPublishError(null);
+
+    if (!validateStep2()) {
+      setStep(2);
+      return;
+    }
+
+    if (quotaReached) {
+      setPublishError(
+        `ظرفیت پلن ${planConfig.nameFa} شما (${planConfig.maxCards} کارت) تکمیل شده است. برای ساخت کارت جدید، پلن خود را ارتقا دهید.`
+      );
+      return;
+    }
+
+    if (templateBlocked) {
+      setPublishError(
+        `قالب «${resolveTemplateConfig(draft.templateId).nameFa}» ویژه پلن حرفه‌ای و سازمانی است. می‌توانید به گام ۱ برگردید و قالب رایگان انتخاب کنید یا پلن خود را ارتقا دهید.`
+      );
+      return;
+    }
+
+    const finalSlug =
+      draft.slug.trim() ||
+      generateSlugFromName(draft.fullName || draft.companyName);
+
+    if (finalSlug.length < 3) {
+      setSlugError('نامک آدرس باید حداقل ۳ کاراکتر انگلیسی داشته باشد.');
+      return;
+    }
+
+    setIsSaving(true);
+    setSlugError(null);
+
+    try {
+      const available = await cardRepository.isSlugAvailable(finalSlug, draft.id);
+      if (!available) {
+        setSlugError('این نامک قبلاً استفاده شده است؛ لطفاً عبارت دیگری انتخاب کنید.');
+        setIsSaving(false);
+        return;
+      }
+
+      const saved = await cardRepository.saveCard({
+        ...draft,
+        slug: finalSlug,
+      });
+      setPublishedCard(saved);
+      onSaved(saved);
+    } catch (err) {
+      setPublishError(
+        err instanceof Error
+          ? err.message
+          : 'ذخیره کارت با خطا مواجه شد. لطفاً دوباره تلاش کنید.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const activeTemplate = resolveTemplateConfig(draft.templateId);
+
+  if (publishedCard) {
+    const publicUrl = getPublicCardUrl(publishedCard.slug);
+    return (
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+        <div className="p-6 sm:p-10 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 space-y-8">
+          <div className="flex flex-col items-center text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-teal-700/10 text-teal-700 dark:text-teal-400 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-zinc-50">
+              کارت ویزیت شما با موفقیت منتشر شد
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-zinc-400 max-w-md">
+              صفحه عمومی کارت آماده اشتراک‌گذاری با مشتریان است و کد QR اختصاصی آن را می‌توانید زیر همین بخش تنظیم و چاپ کنید.
+            </p>
+          </div>
+
+          <div className="max-w-md mx-auto">
+            <CardRenderer card={publishedCard} />
+          </div>
+
+          <div className="max-w-lg mx-auto space-y-3">
+            <div
+              dir="ltr"
+              className="px-4 py-3 rounded-xl bg-stone-100 dark:bg-zinc-800 text-xs sm:text-sm text-slate-800 dark:text-zinc-200 flex items-center justify-between gap-2 overflow-hidden"
+            >
+              <span className="truncate">{publicUrl}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await copyToClipboard(publicUrl);
+                  if (ok) {
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 1800);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-700 text-slate-900 dark:text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-teal-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedLink ? 'کپی شد' : 'کپی لینک'}
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onOpenCard(publishedCard.slug)}
+                className="flex-1 px-5 py-3 min-h-[46px] rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                مشاهده صفحه عمومی کارت
+              </button>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="px-5 py-3 min-h-[46px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-sm font-semibold transition-colors"
+              >
+                بازگشت به خانه
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+          <QrStudio
+            card={publishedCard}
+            userPlan={userPlan}
+            onChangeQr={async (nextQr: QrConfig) => {
+              const nextCard = { ...publishedCard, qr: nextQr };
+              setPublishedCard(nextCard);
+              await cardRepository.saveCard(nextCard);
+              onSaved(nextCard);
+            }}
+            onSyncAppearance={async (patch: Partial<CardAppearance>) => {
+              const nextCard = {
+                ...publishedCard,
+                appearance: { ...publishedCard.appearance, ...patch },
+              };
+              setPublishedCard(nextCard);
+              await cardRepository.saveCard(nextCard);
+              onSaved(nextCard);
+            }}
+            onUploadLogo={async (logoDataUrl: string) => {
+              const nextCard = { ...publishedCard, logoDataUrl };
+              setPublishedCard(nextCard);
+              await cardRepository.saveCard(nextCard);
+              onSaved(nextCard);
+            }}
+            onOpenPrint={() => onOpenPrint(publishedCard)}
+            onOpenPricing={onOpenPricing}
+          />
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      {/* Stepper Header */}
+      <div className="mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-zinc-50">
+              {editingCard ? 'ویرایش کارت ویزیت' : 'ساخت کارت ویزیت الکترونیکی'}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-0.5">
+              گام {step} از ۴ · {STEPS[step - 1].title}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMobilePreview((v) => !v)}
+            className="lg:hidden px-3.5 py-2 min-h-[40px] rounded-xl border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1.5"
+          >
+            {showMobilePreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {showMobilePreview ? 'بستن پیش‌نمایش' : 'پیش‌نمایش زنده کارت'}
+          </button>
+        </div>
+
+        {/* 4-Step Progress Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {STEPS.map((item) => {
+            const isActive = step === item.id;
+            const isCompleted = step > item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id <= step || (item.id > 2 && validateStep2())) {
+                    setStep(item.id);
+                  }
+                }}
+                className={`px-3.5 py-2.5 rounded-xl border text-right flex items-center gap-2.5 transition-colors ${
+                  isActive
+                    ? 'border-teal-700 bg-teal-700 text-white dark:bg-teal-600 dark:border-teal-600'
+                    : isCompleted
+                    ? 'border-teal-600/30 bg-teal-50/70 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300'
+                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                    isActive
+                      ? 'bg-white text-teal-800'
+                      : isCompleted
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-stone-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
+                  }`}
+                >
+                  {isCompleted ? <Check className="w-3.5 h-3.5" /> : item.id}
+                </span>
+                <span className="text-xs font-semibold truncate">{item.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile Collapsible Live Preview */}
+      {showMobilePreview && (
+        <div className="lg:hidden mb-6 p-4 rounded-2xl bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+          <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-3">
+            پیش‌نمایش زنده ({activeTemplate.nameFa})
+          </p>
+          <CardRenderer card={draft} interactiveLinks={false} />
+        </div>
+      )}
+
+      {/* Main Split: Form + Sticky Live Preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Form Area */}
+        <section className="lg:col-span-7 p-5 sm:p-7 rounded-2xl bg-white dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800">
+          {!isAuthenticated && (
+            <div className="mb-5 p-3.5 rounded-xl bg-stone-100 dark:bg-zinc-800/80 border border-stone-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-slate-700 dark:text-zinc-300">
+                برای ذخیره ابری کارت در حساب شخصی و آمار بازدید، وارد حساب کاربری شوید.
+              </span>
+              {onRequireAuth && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequireAuth('برای ذخیره ابری و همگام‌سازی کارت‌ها وارد شوید.')
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold whitespace-nowrap shrink-0"
+                >
+                  ورود / ثبت‌نام
+                </button>
+              )}
+            </div>
+          )}
+
+          {step === 1 && (
+            <WizardStep1
+              draft={draft}
+              userPlan={userPlan}
+              onSelectGuild={handleSelectGuild}
+              onSelectTemplate={handleSelectTemplate}
+              onFillGuildSample={handleFillGuildSample}
+            />
+          )}
+
+          {step === 2 && (
+            <WizardStep2
+              draft={draft}
+              onChange={updateDraft}
+              errors={step2Errors}
+            />
+          )}
+
+          {step === 3 && <WizardStep3 draft={draft} onChange={updateDraft} />}
+
+          {step === 4 && (
+            <WizardStep4
+              draft={draft}
+              userPlan={userPlan}
+              onChangeAppearance={handleChangeAppearance}
+              onResetAppearance={handleResetAppearance}
+              onChangeSlug={(slug) => {
+                setSlugError(null);
+                updateDraft({ slug });
+              }}
+              onChangeQr={(qr) => updateDraft({ qr })}
+              onUploadLogo={(logoDataUrl) => updateDraft({ logoDataUrl })}
+              onOpenPrint={() => {
+                const effectiveSlug =
+                  draft.slug.trim() ||
+                  generateSlugFromName(draft.fullName || draft.companyName || 'preview');
+                onOpenPrint({ ...draft, slug: effectiveSlug });
+              }}
+              onOpenPricing={onOpenPricing}
+              slugError={slugError}
+            />
+          )}
+
+          {(quotaReached || templateBlocked || publishError) && (
+            <div
+              role="alert"
+              className="mt-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs space-y-2.5"
+            >
+              <div className="flex items-start gap-2">
+                {templateBlocked ? (
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <p className="leading-relaxed font-medium">
+                  {publishError ||
+                    (quotaReached
+                      ? `در پلن ${planConfig.nameFa} امکان ساخت بیش از ${planConfig.maxCards} کارت فعال وجود ندارد.`
+                      : `قالب «${activeTemplate.nameFa}» مخصوص پلن حرفه‌ای و سازمانی است. پیش‌نمایش آن را می‌توانید ببینید و برای انتشار، پلن را ارتقا دهید یا قالب رایگان برگزینید.`)}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {onOpenPricing && (
+                  <button
+                    type="button"
+                    onClick={onOpenPricing}
+                    className="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-bold whitespace-nowrap"
+                  >
+                    مشاهده پلن‌ها و ارتقا
+                  </button>
+                )}
+                {templateBlocked && step !== 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPublishError(null);
+                      setStep(1);
+                    }}
+                    className="px-3.5 py-2 rounded-lg border border-amber-400 dark:border-amber-700 font-semibold whitespace-nowrap"
+                  >
+                    بازگشت و انتخاب قالب رایگان
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Wizard Navigation Footer */}
+          <div className="mt-8 pt-5 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handlePrev}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ArrowRight className="w-4 h-4" />
+              {step === 1 ? 'انصراف' : 'مرحله قبل'}
+            </button>
+
+            {step < 4 ? (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="px-6 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                مرحله بعد
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handlePublish}
+                className="px-6 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {isSaving ? 'در حال انتشار...' : 'انتشار و ساخت کارت'}
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Desktop Live Preview Panel with Mobile/Desktop Toggle */}
+        <aside className="hidden lg:block lg:col-span-5 lg:sticky lg:top-24">
+          <div className="p-6 rounded-2xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-bold text-slate-700 dark:text-zinc-200 block">
+                  پیش‌نمایش زنده کارت
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  قالب {activeTemplate.nameFa}
+                </span>
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700">
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('desktop')}
+                  title="نمای دسکتاپ"
+                  className={`px-2 py-1 rounded text-[11px] font-semibold inline-flex items-center gap-1 ${
+                    previewViewport === 'desktop'
+                      ? 'bg-teal-700 text-white'
+                      : 'text-slate-600 dark:text-zinc-300'
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                  دسکتاپ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('mobile')}
+                  title="نمای موبایل"
+                  className={`px-2 py-1 rounded text-[11px] font-semibold inline-flex items-center gap-1 ${
+                    previewViewport === 'mobile'
+                      ? 'bg-teal-700 text-white'
+                      : 'text-slate-600 dark:text-zinc-300'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                  موبایل
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <div
+                className={`w-full transition-all ${
+                  previewViewport === 'mobile' ? 'max-w-[330px]' : 'max-w-full'
+                }`}
+              >
+                <CardRenderer card={draft} interactiveLinks={false} />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400 text-center">
+              {activeTemplate.supportsInteractiveHint ||
+                'نمایش دقیق خروجی نهایی در صفحه عمومی موبایل و دسکتاپ'}
+            </p>
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+};
