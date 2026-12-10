@@ -298,7 +298,7 @@ service cloud.firestore {
     }
 
     match /cardStats/{cardId} {
-      allow get: if isSignedIn() && isValidId(cardId) && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(cardId) && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isSignedIn()
         && isValidId(cardId)
@@ -378,7 +378,7 @@ service cloud.firestore {
     }
 
     match /paymentTransactions/{txId} {
-      allow get: if isSignedIn() && isValidId(txId) && existing().userId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(txId) && (resource == null || existing().userId == request.auth.uid);
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
       allow create: if isSignedIn()
         && isValidId(txId)
@@ -507,7 +507,7 @@ service cloud.firestore {
     }
 
     match /nearbyReports/{reportId} {
-      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(reportId) && (resource == null || existing().reporterId == request.auth.uid);
       allow list: if isSignedIn() && existing().reporterId == request.auth.uid && request.query.limit <= 50;
       allow create: if isSignedIn()
         && isValidId(reportId)

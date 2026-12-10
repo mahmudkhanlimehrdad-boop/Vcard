@@ -25,9 +25,13 @@ export const QrCodeCanvas: React.FC<QrCodeCanvasProps> = ({
     if (!el) return;
 
     el.innerHTML = '';
-    const options = buildQrStylingOptions(url, config, logoDataUrl, size);
-    const qr = new QRCodeStyling(options);
-    qr.append(el);
+    try {
+      const options = buildQrStylingOptions(url, config, logoDataUrl, size);
+      const qr = new QRCodeStyling(options);
+      qr.append(el);
+    } catch (err) {
+      console.warn('QR preview render failed:', err);
+    }
 
     return () => {
       el.innerHTML = '';

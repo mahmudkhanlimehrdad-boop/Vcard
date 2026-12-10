@@ -17,13 +17,18 @@ export async function uploadCardAssetDataUrl(
   const ext = blob.type.includes('png') ? 'png' : 'jpg';
   const storagePath = `cards/${uid}/${cardId}/${kind}_${Date.now()}.${ext}`;
   const storageRef = ref(storage, storagePath);
+  storage.maxUploadRetryTime = 8000;
 
-  await uploadBytes(storageRef, blob, {
+  const uploadTask = uploadBytes(storageRef, blob, {
     contentType: blob.type || 'image/jpeg',
     cacheControl: 'public,max-age=31536000',
+  }).then(() => getDownloadURL(storageRef));
+
+  const timeoutPromise = new Promise<string>((_, reject) => {
+    setTimeout(() => reject(new Error('Storage upload timed out')), 8000);
   });
 
-  return getDownloadURL(storageRef);
+  return Promise.race([uploadTask, timeoutPromise]);
 }
 
 export async function uploadCardImageFile(

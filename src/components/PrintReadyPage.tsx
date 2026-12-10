@@ -68,11 +68,19 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
 
     let active = true;
     setLoading(true);
-    cardRepository.getCardBySlug(slug).then((found) => {
-      if (!active) return;
-      setLoadedCard(found ?? draftCard ?? null);
-      setLoading(false);
-    });
+    cardRepository
+      .getCardBySlug(slug)
+      .then((found) => {
+        if (!active) return;
+        setLoadedCard(found ?? draftCard ?? null);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Print page card load error:', err);
+        if (!active) return;
+        setLoadedCard(draftCard ?? null);
+        setLoading(false);
+      });
 
     return () => {
       active = false;

@@ -263,12 +263,28 @@ export const WizardPage: React.FC<WizardPageProps> = ({
       });
       setPublishedCard(saved);
       onSaved(saved);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     } catch (err) {
-      setPublishError(
-        err instanceof Error
-          ? err.message
-          : 'ذخیره کارت با خطا مواجه شد. لطفاً دوباره تلاش کنید.'
-      );
+      let friendlyMessage = 'ذخیره کارت با خطا مواجه شد. لطفاً دوباره تلاش کنید.';
+      if (err instanceof Error && err.message) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          if (parsed?.error) {
+            friendlyMessage = parsed.error.includes('permission')
+              ? 'دسترسی ذخیره کارت تایید نشد. لطفاً دوباره وارد حساب شوید و تلاش کنید.'
+              : parsed.error.includes('offline')
+              ? 'ارتباط با سرور برقرار نشد. وضعیت اینترنت یا فیلترشکن خود را بررسی کرده و دوباره تلاش کنید.'
+              : parsed.error;
+          } else {
+            friendlyMessage = err.message;
+          }
+        } catch {
+          friendlyMessage = err.message;
+        }
+      }
+      setPublishError(friendlyMessage);
     } finally {
       setIsSaving(false);
     }
@@ -346,8 +362,12 @@ export const WizardPage: React.FC<WizardPageProps> = ({
             onChangeQr={async (nextQr: QrConfig) => {
               const nextCard = { ...publishedCard, qr: nextQr };
               setPublishedCard(nextCard);
-              await cardRepository.saveCard(nextCard);
-              onSaved(nextCard);
+              try {
+                await cardRepository.saveCard(nextCard);
+                onSaved(nextCard);
+              } catch (err) {
+                console.warn('QR update sync skipped:', err);
+              }
             }}
             onSyncAppearance={async (patch: Partial<CardAppearance>) => {
               const nextCard = {
@@ -355,14 +375,22 @@ export const WizardPage: React.FC<WizardPageProps> = ({
                 appearance: { ...publishedCard.appearance, ...patch },
               };
               setPublishedCard(nextCard);
-              await cardRepository.saveCard(nextCard);
-              onSaved(nextCard);
+              try {
+                await cardRepository.saveCard(nextCard);
+                onSaved(nextCard);
+              } catch (err) {
+                console.warn('Appearance update sync skipped:', err);
+              }
             }}
             onUploadLogo={async (logoDataUrl: string) => {
               const nextCard = { ...publishedCard, logoDataUrl };
               setPublishedCard(nextCard);
-              await cardRepository.saveCard(nextCard);
-              onSaved(nextCard);
+              try {
+                await cardRepository.saveCard(nextCard);
+                onSaved(nextCard);
+              } catch (err) {
+                console.warn('Logo upload sync skipped:', err);
+              }
             }}
             onOpenPrint={() => onOpenPrint(publishedCard)}
             onOpenPricing={onOpenPricing}

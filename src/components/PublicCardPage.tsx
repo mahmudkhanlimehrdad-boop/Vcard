@@ -69,14 +69,22 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    cardRepository.getCardBySlug(slug).then((found) => {
-      if (!active) return;
-      setCard(found);
-      setLoading(false);
-      if (found) {
-        void recordCardStat(found.id, 'totalViews', found.isDemo);
-      }
-    });
+    cardRepository
+      .getCardBySlug(slug)
+      .then((found) => {
+        if (!active) return;
+        setCard(found);
+        setLoading(false);
+        if (found) {
+          void recordCardStat(found.id, 'totalViews', found.isDemo);
+        }
+      })
+      .catch((err) => {
+        console.error('Public card load error:', err);
+        if (!active) return;
+        setCard(null);
+        setLoading(false);
+      });
     return () => {
       active = false;
     };

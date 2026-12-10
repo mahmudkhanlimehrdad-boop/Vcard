@@ -427,8 +427,12 @@ class HybridFirebaseCardRepository implements CardRepository {
     // 3. Sync public /nearbyDirectory/{cardId} if opted-in
     await syncNearbyDirectoryEntry(uid, syncedCard, cleanSlug);
 
-    // 4. Ensure analytics document exists for this card
-    await ensureCardStatsDoc(syncedCard.id, uid);
+    // 4. Ensure analytics document exists for this card (non-blocking)
+    try {
+      await ensureCardStatsDoc(syncedCard.id, uid);
+    } catch (statsErr) {
+      console.warn('Card stats initialization skipped:', statsErr);
+    }
 
     return {
       ...syncedCard,
