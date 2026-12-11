@@ -15,6 +15,7 @@ import {
   getQrTargetUrl,
   resolveQrConfig,
 } from '../lib/qr';
+import { decodeCardSharePayload } from '../lib/share';
 import { toPersianDigits } from '../lib/slug';
 import { QrCodeCanvas } from './QrCodeCanvas';
 
@@ -68,17 +69,26 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
 
     let active = true;
     setLoading(true);
+    const dParam =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('d') || ''
+        : '';
+
     cardRepository
       .getCardBySlug(slug)
       .then((found) => {
         if (!active) return;
-        setLoadedCard(found ?? draftCard ?? null);
+        const resolved =
+          found ?? draftCard ?? (dParam ? decodeCardSharePayload(dParam, slug) : null);
+        setLoadedCard(resolved);
         setLoading(false);
       })
       .catch((err) => {
         console.error('Print page card load error:', err);
         if (!active) return;
-        setLoadedCard(draftCard ?? null);
+        const fallback =
+          draftCard ?? (dParam ? decodeCardSharePayload(dParam, slug) : null);
+        setLoadedCard(fallback);
         setLoading(false);
       });
 
@@ -100,8 +110,8 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
   }, [loadedCard?.qr, forceBwQr]);
 
   const targetUrl = useMemo(
-    () => getQrTargetUrl(loadedCard?.slug || slug),
-    [loadedCard?.slug, slug]
+    () => getQrTargetUrl(loadedCard ?? slug),
+    [loadedCard, slug]
   );
 
   const contrast = useMemo(
@@ -206,10 +216,11 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-2 min-h-[42px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
+              className="px-3 sm:px-4 py-2 min-h-[42px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
-              چاپ یا ذخیره PDF
+              <span className="hidden sm:inline">چاپ یا ذخیره PDF</span>
+              <span className="sm:hidden">چاپ PDF</span>
             </button>
           </div>
         </div>
@@ -277,6 +288,39 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
               >
                 {forceBwQr ? 'کنتراست چاپی سیاه‌وسفید فعال' : 'حالت چاپی پُرکنتراست'}
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadStyledQr(
+                    targetUrl,
+                    effectiveQr,
+                    loadedCard.logoDataUrl,
+                    'png',
+                    loadedCard.slug
+                  )
+                }
+                className="sm:hidden px-3 py-2.5 min-h-[42px] rounded-xl border border-stone-300 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                PNG
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadStyledQr(
+                    targetUrl,
+                    effectiveQr,
+                    loadedCard.logoDataUrl,
+                    'svg',
+                    loadedCard.slug
+                  )
+                }
+                className="sm:hidden px-3 py-2.5 min-h-[42px] rounded-xl border border-stone-300 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                SVG
+              </button>
             </div>
           </div>
 
@@ -311,8 +355,8 @@ export const PrintReadyPage: React.FC<PrintReadyPageProps> = ({
         </section>
 
         {/* Physical Print Sheet Preview */}
-        <section className="print-stage p-6 sm:p-12 rounded-3xl bg-stone-200/70 dark:bg-zinc-900 border border-stone-300/70 dark:border-zinc-800 flex items-center justify-center overflow-x-auto">
-          <div className="relative p-4">
+        <section className="print-stage p-3 sm:p-12 rounded-3xl bg-stone-200/70 dark:bg-zinc-900 border border-stone-300/70 dark:border-zinc-800 flex items-center justify-center overflow-x-auto max-w-full">
+          <div className="relative p-3 sm:p-4 max-w-full">
             {/* Crop marks */}
             {showCropMarks && (
               <>

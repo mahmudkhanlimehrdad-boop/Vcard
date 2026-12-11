@@ -18,6 +18,7 @@ interface MyCardsSectionProps {
   cards: BusinessCard[];
   userProfile: UserProfile | null;
   cardStatsMap: Record<string, CardStats>;
+  variant?: 'section' | 'hero';
   onOpenCard: (slug: string) => void;
   onOpenPrint: (card: BusinessCard) => void;
   onEditCard: (cardId: string) => void;
@@ -31,6 +32,7 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
   cards,
   userProfile,
   cardStatsMap,
+  variant = 'section',
   onOpenCard,
   onOpenPrint,
   onEditCard,
@@ -42,9 +44,10 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const plan = getPlanConfig(userProfile?.plan);
   const canAddMore = canCreateAnotherCard(userProfile?.plan, cards.length);
+  const isHero = variant === 'hero';
 
   const handleCopy = async (card: BusinessCard) => {
-    const ok = await copyToClipboard(getPublicCardUrl(card.slug));
+    const ok = await copyToClipboard(getPublicCardUrl(card));
     if (ok) {
       setCopiedId(card.id);
       setTimeout(() => setCopiedId(null), 1800);
@@ -52,10 +55,27 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
   };
 
   return (
-    <section id="my-cards" className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-zinc-50">
+    <section
+      id="my-cards"
+      className={
+        isHero
+          ? 'scroll-mt-20 p-4 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800 space-y-4'
+          : 'scroll-mt-20 max-w-7xl mx-auto px-4 sm:px-6 py-12'
+      }
+    >
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isHero ? 'pb-3 border-b border-stone-100 dark:border-zinc-800' : 'mb-6 gap-4'
+        }`}
+      >
+        <div className="min-w-0">
+          <h2
+            className={
+              isHero
+                ? 'text-lg sm:text-xl font-extrabold text-slate-900 dark:text-zinc-50'
+                : 'text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-zinc-50'
+            }
+          >
             کارت‌های ساخته‌شده شما
           </h2>
           {userProfile ? (
@@ -94,7 +114,7 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
           <button
             type="button"
             onClick={onCreateNew}
-            className="px-4 py-2.5 min-h-[40px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
+            className="px-4 py-2.5 min-h-[42px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
           >
             ساخت کارت جدید
           </button>
@@ -102,7 +122,7 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
           <button
             type="button"
             onClick={onOpenPricing}
-            className="px-4 py-2.5 min-h-[40px] rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
+            className="px-4 py-2.5 min-h-[42px] rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
           >
             ارتقای پلن برای ساخت کارت بیشتر
           </button>
@@ -110,16 +130,33 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
       </div>
 
       {cards.length === 0 ? (
-        <div className="p-8 rounded-2xl border border-dashed border-stone-300 dark:border-zinc-700 bg-white/60 dark:bg-zinc-900/40 text-center">
-          <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
+        <div
+          className={`${
+            isHero ? 'p-5 sm:p-6' : 'p-8'
+          } rounded-2xl border border-dashed border-stone-300 dark:border-zinc-700 bg-stone-50/70 dark:bg-zinc-900/50 text-center space-y-3`}
+        >
+          <p className="text-sm font-bold text-slate-800 dark:text-zinc-200">
             هنوز کارت ویزیتی نساخته‌اید.
           </p>
-          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-            با انتخاب یکی از قالب‌های زیر یا دکمه «ساخت کارت رایگان» در چند دقیقه اولین کارت خود را بسازید.
+          <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+            با انتخاب یکی از قالب‌های آماده یا زدن دکمه زیر، در چند دقیقه اولین کارت خود را بسازید تا همین‌جا نمایش داده شود.
           </p>
+          <button
+            type="button"
+            onClick={onCreateNew}
+            className="px-5 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            ساخت اولین کارت رایگان
+          </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          className={
+            isHero
+              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5 lg:max-h-[460px] lg:overflow-y-auto lg:pl-1'
+              : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5'
+          }
+        >
           {cards.map((card) => {
             const tplName = resolveTemplateConfig(card.templateId).nameFa;
             const stats = cardStatsMap[card.id];
@@ -127,7 +164,11 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
             return (
               <div
                 key={card.id}
-                className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex flex-col justify-between gap-4"
+                className={`${
+                  isHero
+                    ? 'p-4 rounded-2xl bg-stone-50/80 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800'
+                    : 'p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800'
+                } flex flex-col justify-between gap-3.5`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -163,7 +204,7 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
                       </div>
 
                       {plan.allowDetailedStats ? (
-                        <div className="grid grid-cols-4 gap-1.5 text-[10px] text-center text-slate-600 dark:text-zinc-400 pt-1">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] text-center text-slate-600 dark:text-zinc-400 pt-1">
                           <div className="p-1.5 rounded-lg bg-stone-50 dark:bg-zinc-800/70">
                             <span className="block font-bold text-slate-900 dark:text-zinc-100 tabular-nums-fa">
                               {toPersianDigits(stats.totalCalls)}
@@ -202,11 +243,11 @@ export const MyCardsSection: React.FC<MyCardsSectionProps> = ({
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onOpenCard(card.slug)}
-                    className="px-3 py-2 min-h-[38px] rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                    className="px-3 py-2 min-h-[40px] rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     مشاهده کارت

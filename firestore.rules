@@ -37,7 +37,26 @@ service cloud.firestore {
     }
 
     function isValidGuild(guild) {
-      return guild in ['restaurant', 'clinic', 'shop', 'salon', 'lawyer', 'freelancer', 'other'];
+      return guild in [
+        'restaurant',
+        'clinic',
+        'shop',
+        'salon',
+        'lawyer',
+        'freelancer',
+        'realestate',
+        'auto',
+        'bakery',
+        'pharmacy',
+        'gold',
+        'construction',
+        'academy',
+        'fitness',
+        'electronics',
+        'photography',
+        'travel',
+        'other'
+      ];
     }
 
     // 1. Users Collection (Private PII & Subscription Plan)

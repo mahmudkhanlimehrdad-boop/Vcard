@@ -67,6 +67,7 @@ export default function App() {
         try {
           const profile = await ensureUserProfile(user);
           setUserProfile(profile);
+          await cardRepository.syncLocalCardsToCloud?.();
         } catch (err) {
           console.error('Profile load error:', err);
         }
@@ -116,10 +117,12 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((nextPath: string) => {
-    if (nextPath !== window.location.pathname) {
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (nextPath !== currentFull) {
       window.history.pushState({}, '', nextPath);
     }
-    setPath(nextPath);
+    const [pathnameOnly] = nextPath.split('?');
+    setPath(pathnameOnly || '/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -212,7 +215,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-stone-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <div className="min-h-screen flex flex-col bg-stone-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 overflow-x-clip pb-20 md:pb-0">
         <Header
           currentPath={path}
           onNavigate={(next) => {
@@ -276,7 +279,9 @@ export default function App() {
               onDeleteCard={handleDeleteCard}
               onOpenAuth={() => openAuthModal()}
               onOpenPricing={() => navigate('/pricing')}
-              onOpenNearby={() => navigate('/nearby')}
+              onOpenNearby={(radiusKm) =>
+                navigate(radiusKm ? `/nearby?r=${radiusKm}` : '/nearby')
+              }
             />
           )}
         </div>
@@ -297,6 +302,7 @@ export default function App() {
           onAuthenticated={async (user) => {
             const profile = await ensureUserProfile(user);
             setUserProfile(profile);
+            await cardRepository.syncLocalCardsToCloud?.();
             await refreshCards();
           }}
           reasonMessage={authReason}

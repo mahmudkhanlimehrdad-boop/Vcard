@@ -93,8 +93,8 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Avatar Upload */}
-          <div className="p-4 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="p-3.5 sm:p-4 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               {draft.avatarDataUrl ? (
                 <img
                   src={draft.avatarDataUrl}
@@ -117,7 +117,7 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <label className="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-800 dark:text-zinc-200 cursor-pointer">
+              <label className="px-3.5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-800 dark:text-zinc-200 cursor-pointer">
                 انتخاب
                 <input
                   type="file"
@@ -131,7 +131,7 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
                   type="button"
                   onClick={() => onChange({ avatarDataUrl: undefined })}
                   aria-label="حذف عکس"
-                  className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  className="w-11 h-11 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -140,8 +140,8 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
           </div>
 
           {/* Logo Upload */}
-          <div className="p-4 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="p-3.5 sm:p-4 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               {draft.logoDataUrl ? (
                 <img
                   src={draft.logoDataUrl}
@@ -164,7 +164,7 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <label className="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-800 dark:text-zinc-200 cursor-pointer">
+              <label className="px-3.5 py-2.5 min-h-[44px] inline-flex items-center rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-800 dark:text-zinc-200 cursor-pointer">
                 انتخاب
                 <input
                   type="file"
@@ -178,7 +178,7 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
                   type="button"
                   onClick={() => onChange({ logoDataUrl: undefined })}
                   aria-label="حذف لوگو"
-                  className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  className="w-11 h-11 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -236,13 +236,13 @@ export const WizardStep3: React.FC<WizardStep3Props> = ({ draft, onChange }) => 
           heightClass="h-64"
         />
 
-        <div className="p-3.5 rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/60 flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50/80 dark:bg-zinc-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-              نمایش این کارت در صفحه «کارت‌های اطراف»
+              نمایش این کارت در صفحه «جستجوی کارت‌های نزدیک من»
             </p>
             <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-              تنظیم حریم خصوصی: فقط در صورت داشتن موقعیت مکانی و فعال بودن این گزینه، کارت شما روی نقشه عمومی اطراف دیده می‌شود.
+              تنظیم حریم خصوصی: فقط در صورت داشتن موقعیت مکانی و فعال بودن این گزینه، کارت شما روی نقشه جستجوی اطراف دیده می‌شود.
             </p>
           </div>
           <button

@@ -1,12 +1,12 @@
 import QRCodeStyling, { type Options } from 'qr-code-styling';
 import { getColor, getPalette } from 'colorthief';
-import type { QrConfig } from '../types';
+import type { BusinessCard, QrConfig } from '../types';
 import { getPublicCardUrl } from './share';
 import { sanitizeSlug } from './slug';
 
 export const DEFAULT_QR_CONFIG: QrConfig = {
   includeLogo: true,
-  logoSize: 0.32,
+  logoSize: 0.24,
   logoMargin: 6,
   dotType: 'rounded',
   cornerSquareType: 'extra-rounded',
@@ -19,19 +19,27 @@ export const DEFAULT_QR_CONFIG: QrConfig = {
 };
 
 export function resolveQrConfig(qr?: Partial<QrConfig>): QrConfig {
-  return {
+  const merged = {
     ...DEFAULT_QR_CONFIG,
     ...qr,
+  };
+  return {
+    ...merged,
+    logoSize: Math.min(0.30, Math.max(0.16, merged.logoSize || 0.24)),
   };
 }
 
 /**
- * QR code MUST always encode the short public card link (/c/{slug}),
- * never raw contact text or vCard payload.
+ * QR code encodes the public card route (/c/{slug}), and includes compact payload fallback
+ * for guest-created local cards so anyone scanning can view the card immediately.
  */
-export function getQrTargetUrl(slug: string): string {
-  const cleanSlug = sanitizeSlug(slug || '') || 'preview';
-  return getPublicCardUrl(cleanSlug);
+export function getQrTargetUrl(target: string | BusinessCard): string {
+  if (typeof target === 'string') {
+    const cleanSlug = sanitizeSlug(target || '') || 'preview';
+    return getPublicCardUrl(cleanSlug);
+  }
+  const cleanSlug = sanitizeSlug(target.slug || '') || 'card';
+  return getPublicCardUrl({ ...target, slug: cleanSlug });
 }
 
 export function buildQrStylingOptions(
@@ -42,6 +50,7 @@ export function buildQrStylingOptions(
 ): Partial<Options> {
   const hasLogo = Boolean(qr.includeLogo && logoDataUrl);
   const rotationRad = ((qr.gradientRotation || 0) * Math.PI) / 180;
+  const quietZone = Math.max(12, Math.round(size * 0.06));
 
   const gradientConfig =
     qr.colorMode === 'gradient'
@@ -60,18 +69,20 @@ export function buildQrStylingOptions(
     height: size,
     type: 'svg',
     data: url,
-    margin: 8,
+    margin: quietZone,
     qrOptions: {
       typeNumber: 0,
       mode: 'Byte',
-      errorCorrectionLevel: hasLogo ? 'H' : 'Q',
+      errorCorrectionLevel: 'H',
     },
     image: hasLogo ? logoDataUrl : undefined,
     imageOptions: {
       hideBackgroundDots: true,
-      imageSize: Math.min(0.45, Math.max(0.16, qr.logoSize || 0.32)),
-      margin: Math.min(16, Math.max(0, qr.logoMargin ?? 6)),
-      crossOrigin: 'anonymous',
+      imageSize: Math.min(0.30, Math.max(0.16, qr.logoSize || 0.24)),
+      margin: Math.min(14, Math.max(2, qr.logoMargin ?? 6)),
+      ...(logoDataUrl && /^https?:\/\//i.test(logoDataUrl)
+        ? { crossOrigin: 'anonymous' }
+        : {}),
     },
     dotsOptions: {
       type: qr.dotType,
@@ -99,14 +110,25 @@ export async function downloadStyledQr(
   filenameSlug: string
 ): Promise<void> {
   const exportSize = extension === 'png' ? 1024 : 512;
-  const instance = new QRCodeStyling(
-    buildQrStylingOptions(url, qr, logoDataUrl, exportSize)
-  );
   const cleanName = sanitizeSlug(filenameSlug) || 'card';
-  await instance.download({
-    name: `qr-${cleanName}`,
-    extension,
-  });
+  try {
+    const instance = new QRCodeStyling(
+      buildQrStylingOptions(url, qr, logoDataUrl, exportSize)
+    );
+    await instance.download({
+      name: `qr-${cleanName}`,
+      extension,
+    });
+  } catch {
+    // Retry without external logo if CORS prevents raster PNG canvas export
+    const fallbackInstance = new QRCodeStyling(
+      buildQrStylingOptions(url, { ...qr, includeLogo: false }, undefined, exportSize)
+    );
+    await fallbackInstance.download({
+      name: `qr-${cleanName}`,
+      extension,
+    });
+  }
 }
 
 function parseHexToRgb(hex: string): [number, number, number] {

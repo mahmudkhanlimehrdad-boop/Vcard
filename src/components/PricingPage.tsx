@@ -128,7 +128,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
       )}
 
       {/* Three Plans Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 items-stretch">
         {PLAN_LIST.map((plan) => {
           const isCurrent = userProfile && currentPlanId === plan.id;
           const isBusy = processingPlan === plan.id;
@@ -136,7 +136,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
           return (
             <section
               key={plan.id}
-              className={`p-6 sm:p-7 rounded-3xl flex flex-col justify-between gap-6 border transition-colors ${
+              className={`p-5 sm:p-7 rounded-3xl flex flex-col justify-between gap-6 border transition-colors ${
                 plan.highlighted
                   ? 'bg-slate-900 dark:bg-zinc-900 text-white border-teal-600 shadow-lg'
                   : 'bg-white dark:bg-zinc-900/80 text-slate-900 dark:text-zinc-100 border-stone-200 dark:border-zinc-800'

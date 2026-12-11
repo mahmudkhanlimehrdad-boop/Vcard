@@ -54,10 +54,10 @@ interface WizardPageProps {
 }
 
 const STEPS = [
-  { id: 1, title: 'صنف و قالب' },
+  { id: 1, title: 'صنف، قالب و ظاهر' },
   { id: 2, title: 'اطلاعات تماس' },
   { id: 3, title: 'تصاویر و شبکه‌ها' },
-  { id: 4, title: 'ظاهر و انتشار' },
+  { id: 4, title: 'آدرس، QR و انتشار' },
 ];
 
 function createEmptyDraft(
@@ -293,19 +293,21 @@ export const WizardPage: React.FC<WizardPageProps> = ({
   const activeTemplate = resolveTemplateConfig(draft.templateId);
 
   if (publishedCard) {
-    const publicUrl = getPublicCardUrl(publishedCard.slug);
+    const publicUrl = getPublicCardUrl(publishedCard);
     return (
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-8">
-        <div className="p-6 sm:p-10 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 space-y-8">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+        <div className="p-5 sm:p-10 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 space-y-7">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-14 h-14 rounded-2xl bg-teal-700/10 text-teal-700 dark:text-teal-400 flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-zinc-50">
+            <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 dark:text-zinc-50">
               کارت ویزیت شما با موفقیت منتشر شد
             </h1>
-            <p className="text-sm text-slate-600 dark:text-zinc-400 max-w-md">
-              صفحه عمومی کارت آماده اشتراک‌گذاری با مشتریان است و کد QR اختصاصی آن را می‌توانید زیر همین بخش تنظیم و چاپ کنید.
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 max-w-md leading-relaxed">
+              {publishedCard.ownerId
+                ? 'صفحه عمومی کارت روی سرور ثبت شد و با اسکن کد QR برای تمام کاربران و مهمانان قابل مشاهده است.'
+                : 'لینک و کد QR اختصاصی شما بلافاصله برای اسکن توسط همه کاربران و مهمانان آماده است. کد QR را می‌توانید زیر همین بخش تنظیم و دانلود کنید.'}
             </p>
           </div>
 
@@ -355,7 +357,7 @@ export const WizardPage: React.FC<WizardPageProps> = ({
           </div>
         </div>
 
-        <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+        <div className="p-4 sm:p-6 lg:p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
           <QrStudio
             card={publishedCard}
             userPlan={userPlan}
@@ -477,7 +479,7 @@ export const WizardPage: React.FC<WizardPageProps> = ({
       {/* Main Split: Form + Sticky Live Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Form Area */}
-        <section className="lg:col-span-7 p-5 sm:p-7 rounded-2xl bg-white dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800">
+        <section className="lg:col-span-7 p-4 sm:p-6 md:p-7 rounded-2xl bg-white dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800">
           {!isAuthenticated && (
             <div className="mb-5 p-3.5 rounded-xl bg-stone-100 dark:bg-zinc-800/80 border border-stone-200 dark:border-zinc-700 flex flex-wrap items-center justify-between gap-3 text-xs">
               <span className="text-slate-700 dark:text-zinc-300">
@@ -504,6 +506,8 @@ export const WizardPage: React.FC<WizardPageProps> = ({
               onSelectGuild={handleSelectGuild}
               onSelectTemplate={handleSelectTemplate}
               onFillGuildSample={handleFillGuildSample}
+              onChangeAppearance={handleChangeAppearance}
+              onResetAppearance={handleResetAppearance}
             />
           )}
 
@@ -522,7 +526,6 @@ export const WizardPage: React.FC<WizardPageProps> = ({
               draft={draft}
               userPlan={userPlan}
               onChangeAppearance={handleChangeAppearance}
-              onResetAppearance={handleResetAppearance}
               onChangeSlug={(slug) => {
                 setSlugError(null);
                 updateDraft({ slug });
@@ -585,11 +588,11 @@ export const WizardPage: React.FC<WizardPageProps> = ({
           )}
 
           {/* Wizard Navigation Footer */}
-          <div className="mt-8 pt-5 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+          <div className="mt-8 pt-5 border-t border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={handlePrev}
-              className="px-4 py-2.5 min-h-[44px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-4 py-2.5 min-h-[46px] rounded-xl border border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <ArrowRight className="w-4 h-4" />
               {step === 1 ? 'انصراف' : 'مرحله قبل'}
@@ -599,7 +602,7 @@ export const WizardPage: React.FC<WizardPageProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-6 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                className="flex-1 sm:flex-initial justify-center px-5 sm:px-6 py-2.5 min-h-[46px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 مرحله بعد
                 <ArrowLeft className="w-4 h-4" />
@@ -609,7 +612,7 @@ export const WizardPage: React.FC<WizardPageProps> = ({
                 type="button"
                 disabled={isSaving}
                 onClick={handlePublish}
-                className="px-6 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                className="flex-1 sm:flex-initial justify-center px-5 sm:px-6 py-2.5 min-h-[46px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-60 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 {isSaving ? 'در حال انتشار...' : 'انتشار و ساخت کارت'}

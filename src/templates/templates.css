@@ -1307,8 +1307,31 @@
    Responsive Narrow Screen Polish
    ========================================================================== */
 @media (max-width: 420px) {
+  .card {
+    padding: 1.05rem;
+  }
   .card .rows {
     grid-template-columns: 1fr;
+  }
+  .card .row span,
+  .card .bio,
+  .card .nm {
+    overflow-wrap: anywhere;
+  }
+  .card.flip > .fl,
+  .card.flip .fr,
+  .card.flip .bk {
+    min-height: 290px;
+  }
+  .card.flip .fr,
+  .card.flip .bk {
+    padding: 1.05rem;
+  }
+  .card.gameboy .nm {
+    font-size: 0.78rem;
+  }
+  .card.isometric {
+    transform: none;
   }
   .card.strip {
     padding-inline-start: 88px;

@@ -66,6 +66,25 @@ function docToBusinessCard(id: string, data: Record<string, unknown>): BusinessC
   };
 }
 
+function stripUndefinedDeep(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripUndefinedDeep).filter((v) => v !== undefined);
+  }
+  if (value && typeof value === 'object' && !(value instanceof Timestamp)) {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v !== undefined) {
+          out[k] = stripUndefinedDeep(v);
+        }
+      }
+      return out;
+    }
+  }
+  return value;
+}
+
 function buildFirestoreCardPayload(
   uid: string,
   card: BusinessCard,
@@ -85,7 +104,7 @@ function buildFirestoreCardPayload(
     templateId: String(card.templateId).slice(0, 40),
     fullName: (card.fullName || 'کارت ویزیت').trim().slice(0, 120),
     phone: (card.phone || '09120000000').trim().slice(0, 32),
-    appearance: card.appearance,
+    appearance: stripUndefinedDeep(card.appearance),
     nearbyVisible,
     updatedAt: serverTimestamp(),
   };
@@ -117,10 +136,10 @@ function buildFirestoreCardPayload(
     payload.avatarDataUrl = card.avatarDataUrl;
   }
 
-  if (card.socials) payload.socials = card.socials;
-  if (card.maps) payload.maps = card.maps;
-  if (card.location) payload.location = card.location;
-  if (card.qr) payload.qr = card.qr;
+  if (card.socials) payload.socials = stripUndefinedDeep(card.socials);
+  if (card.maps) payload.maps = stripUndefinedDeep(card.maps);
+  if (card.location) payload.location = stripUndefinedDeep(card.location);
+  if (card.qr) payload.qr = stripUndefinedDeep(card.qr);
   payload.isDemo = false;
 
   return payload;
@@ -183,8 +202,8 @@ async function syncNearbyDirectoryEntry(
     if (card.avatarDataUrl && card.avatarDataUrl.length <= 2000) {
       entry.avatarDataUrl = card.avatarDataUrl;
     }
-    if (card.socials) entry.socials = card.socials;
-    if (card.maps) entry.maps = card.maps;
+    if (card.socials) entry.socials = stripUndefinedDeep(card.socials);
+    if (card.maps) entry.maps = stripUndefinedDeep(card.maps);
 
     if (existingSnap.exists()) {
       await updateDoc(dirRef, entry);
@@ -287,28 +306,41 @@ class HybridFirebaseCardRepository implements CardRepository {
     if (sampleBMatch) return sampleBToBusinessCard(sampleBMatch);
 
     // 1. Lookup cardId from /slugs/{slug}
-    const slugPath = `slugs/${normalized}`;
     try {
       const slugSnap = await getDoc(doc(db, 'slugs', normalized));
       if (slugSnap.exists()) {
         const cardId = String(slugSnap.data().cardId || '');
         if (cardId) {
-          const cardPath = `cards/${cardId}`;
-          try {
-            const cardSnap = await getDoc(doc(db, 'cards', cardId));
-            if (cardSnap.exists()) {
-              return docToBusinessCard(cardSnap.id, cardSnap.data());
-            }
-          } catch (cardErr) {
-            handleFirestoreError(cardErr, OperationType.GET, cardPath);
+          const cardSnap = await getDoc(doc(db, 'cards', cardId));
+          if (cardSnap.exists()) {
+            return docToBusinessCard(cardSnap.id, cardSnap.data());
           }
         }
       }
-    } catch (slugErr) {
-      handleFirestoreError(slugErr, OperationType.GET, slugPath);
+    } catch {
+      // Fall through to server REST relay when Firestore WebChannel is throttled/offline
     }
 
-    // Fallback to localStorage draft if user hasn't synced to cloud yet
+    // 2. Server REST relay fallback (ensures QR scans succeed even if visitor device cannot reach Firestore directly)
+    if (typeof fetch === 'function') {
+      try {
+        const relayRes = await fetch(
+          `/api/cards/public?slug=${encodeURIComponent(normalized)}`
+        );
+        if (relayRes.ok) {
+          const json = (await relayRes.json()) as {
+            card?: Record<string, unknown> | null;
+          };
+          if (json.card && typeof json.card === 'object') {
+            return docToBusinessCard(String(json.card.id || normalized), json.card);
+          }
+        }
+      } catch {
+        // Continue to local fallback
+      }
+    }
+
+    // 3. Fallback to localStorage draft if created offline or before sign-in
     const localCard = this.readLocalCards().find(
       (c) => c.slug.toLowerCase() === normalized
     );
@@ -524,6 +556,32 @@ class HybridFirebaseCardRepository implements CardRepository {
     }
 
     return true;
+  }
+
+  async syncLocalCardsToCloud(): Promise<number> {
+    if (!auth.currentUser) return 0;
+    const localCards = this.readLocalCards();
+    if (localCards.length === 0) return 0;
+
+    let syncedCount = 0;
+    const remaining: BusinessCard[] = [];
+
+    for (const localCard of localCards) {
+      try {
+        let candidateSlug = sanitizeSlug(localCard.slug) || `card-${localCard.id.slice(-6)}`;
+        const available = await this.isSlugAvailable(candidateSlug, localCard.id);
+        if (!available) {
+          candidateSlug = `${candidateSlug}-${localCard.id.slice(-4)}`.slice(0, 75);
+        }
+        await this.saveCard({ ...localCard, slug: candidateSlug });
+        syncedCount += 1;
+      } catch {
+        remaining.push(localCard);
+      }
+    }
+
+    this.writeLocalCards(remaining);
+    return syncedCount;
   }
 }
 

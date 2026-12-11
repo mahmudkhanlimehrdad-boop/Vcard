@@ -1,6 +1,6 @@
-import type { BusinessCard, GuildType, TemplateId } from '../types';
-import { TEMPLATES } from '../templates/registry';
-import { encodeGeohash } from './geohash';
+import type { BusinessCard, GuildType, TemplateId } from '../types.ts';
+import { TEMPLATES } from '../templates/registry.ts';
+import { encodeGeohash } from './geohash.ts';
 
 export interface SampleBNearbySeed {
   id: string;

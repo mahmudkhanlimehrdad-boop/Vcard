@@ -10,11 +10,13 @@
 
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
 
   body {
     font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
     font-feature-settings: "ss01", "tnum";
+    overflow-x: clip;
   }
 
   button,

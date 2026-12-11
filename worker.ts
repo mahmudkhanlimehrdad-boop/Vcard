@@ -254,7 +254,7 @@ async function handleNearbySearch(request: Request, env: WorkerEnv): Promise<Res
   const lng = Number(body.lng);
   const rawRadius = Number(body.radiusKm ?? 5);
   const radiusKm = Number.isFinite(rawRadius)
-    ? Math.min(50, Math.max(0.5, rawRadius))
+    ? Math.min(50, Math.max(0.05, rawRadius))
     : 5;
 
   if (
@@ -399,17 +399,192 @@ async function handleNearbyReport(request: Request): Promise<Response> {
   });
 }
 
+async function handlePublicCardLookup(url: URL): Promise<Response> {
+  const rawSlug = (url.searchParams.get('slug') || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '');
+  if (!rawSlug || rawSlug.length < 3 || rawSlug.length > 80) {
+    return jsonResponse({ error: 'نامک کارت معتبر نیست.' }, 400);
+  }
+
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+  try {
+    const slugRes = await fetch(
+      `${baseUrl}/slugs/${encodeURIComponent(rawSlug)}?key=${firebaseConfig.apiKey}`
+    );
+    if (!slugRes.ok) {
+      return jsonResponse({ card: null }, slugRes.status === 404 ? 404 : 502);
+    }
+    const slugDoc = (await slugRes.json()) as { fields?: Record<string, FirestoreValue> };
+    const slugData = decodeFirestoreFields(slugDoc.fields);
+    const cardId = String(slugData.cardId || '');
+    if (!cardId) {
+      return jsonResponse({ card: null }, 404);
+    }
+
+    const cardRes = await fetch(
+      `${baseUrl}/cards/${encodeURIComponent(cardId)}?key=${firebaseConfig.apiKey}`
+    );
+    if (!cardRes.ok) {
+      return jsonResponse({ card: null }, cardRes.status === 404 ? 404 : 502);
+    }
+    const cardDoc = (await cardRes.json()) as { fields?: Record<string, FirestoreValue> };
+    const cardData = decodeFirestoreFields(cardDoc.fields);
+    return jsonResponse({
+      card: {
+        ...cardData,
+        id: cardId,
+        createdAt: toIsoString(cardData.createdAt),
+        updatedAt: toIsoString(cardData.updatedAt),
+      },
+    });
+  } catch {
+    return jsonResponse({ error: 'خطا در دریافت کارت از سرور.' }, 502);
+  }
+}
+
+async function handlePlacesSearch(url: URL, env: WorkerEnv): Promise<Response> {
+  const term = (url.searchParams.get('term') || '').trim().slice(0, 120);
+  const lat = Number(url.searchParams.get('lat') ?? 35.6997);
+  const lng = Number(url.searchParams.get('lng') ?? 51.338);
+  if (!term) {
+    return jsonResponse({ items: [] });
+  }
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return jsonResponse({ error: 'مختصات جغرافیایی نامعتبر است.' }, 400);
+  }
+
+  const coordMatch = term.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,،\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (coordMatch) {
+    const parsedLat = Number(coordMatch[1]);
+    const parsedLng = Number(coordMatch[2]);
+    if (
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLng) &&
+      parsedLat >= -90 &&
+      parsedLat <= 90 &&
+      parsedLng >= -180 &&
+      parsedLng <= 180
+    ) {
+      return jsonResponse({
+        items: [
+          {
+            title: `مختصات (${parsedLat.toFixed(4)}, ${parsedLng.toFixed(4)})`,
+            address: 'مختصات جغرافیایی واردشده',
+            lat: parsedLat,
+            lng: parsedLng,
+            source: 'coords',
+          },
+        ],
+      });
+    }
+  }
+
+  if (env.NESHAN_API_KEY) {
+    try {
+      const neshanUrl = `https://api.neshan.org/v1/search?term=${encodeURIComponent(
+        term
+      )}&lat=${lat}&lng=${lng}`;
+      const upstream = await fetch(neshanUrl, {
+        headers: { 'Api-Key': env.NESHAN_API_KEY },
+      });
+      if (upstream.ok) {
+        const json = (await upstream.json()) as {
+          items?: { title?: string; address?: string; location?: { y: number; x: number } }[];
+        };
+        const mapped = (json.items || [])
+          .filter(
+            (item) =>
+              item.location &&
+              Number.isFinite(item.location.y) &&
+              Number.isFinite(item.location.x)
+          )
+          .slice(0, 6)
+          .map((item) => ({
+            title: String(item.title || term),
+            address: String(item.address || ''),
+            lat: Number(item.location!.y),
+            lng: Number(item.location!.x),
+            source: 'neshan',
+          }));
+        if (mapped.length > 0) {
+          return jsonResponse({ items: mapped });
+        }
+      }
+    } catch {
+      // Fall through to Nominatim
+    }
+  }
+
+  try {
+    const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&limit=6&countrycodes=ir&q=${encodeURIComponent(
+      term
+    )}`;
+    const upstream = await fetch(nominatimUrl, {
+      headers: {
+        'User-Agent': 'KartNegarApp/1.0',
+        Accept: 'application/json',
+      },
+    });
+    if (!upstream.ok) {
+      return jsonResponse({ items: [] });
+    }
+    const rows = (await upstream.json()) as {
+      display_name?: string;
+      name?: string;
+      lat?: string;
+      lon?: string;
+    }[];
+    const mapped = (Array.isArray(rows) ? rows : [])
+      .map((row) => {
+        const pLat = Number(row.lat);
+        const pLng = Number(row.lon);
+        const full = String(row.display_name || row.name || term);
+        const parts = full.split('،').map((s) => s.trim()).filter(Boolean);
+        return {
+          title: String(row.name || parts[0] || term),
+          address: parts.slice(0, 3).join('، '),
+          lat: pLat,
+          lng: pLng,
+          source: 'osm',
+        };
+      })
+      .filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng));
+    return jsonResponse({ items: mapped });
+  } catch {
+    return jsonResponse({ items: [] });
+  }
+}
+
 async function handleNeshanSearch(url: URL, env: WorkerEnv): Promise<Response> {
   const apiKey = env.NESHAN_API_KEY;
   if (!apiKey) {
     return jsonResponse({ error: 'NESHAN_API_KEY تنظیم نشده است.' }, 503);
   }
 
-  const term = (url.searchParams.get('term') || '').trim();
+  const term = (url.searchParams.get('term') || '').trim().slice(0, 120);
   const lat = Number(url.searchParams.get('lat') ?? 35.6997);
   const lng = Number(url.searchParams.get('lng') ?? 51.338);
   if (!term) {
     return jsonResponse({ items: [] });
+  }
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return jsonResponse({ error: 'مختصات جغرافیایی نامعتبر است.' }, 400);
   }
 
   try {
@@ -449,6 +624,14 @@ export default {
 
     if (pathname === '/api/nearby/report' && request.method === 'POST') {
       return handleNearbyReport(request);
+    }
+
+    if (pathname === '/api/cards/public' && request.method === 'GET') {
+      return handlePublicCardLookup(url);
+    }
+
+    if (pathname === '/api/places/search' && request.method === 'GET') {
+      return handlePlacesSearch(url, env);
     }
 
     if (pathname === '/api/neshan/search' && request.method === 'GET') {

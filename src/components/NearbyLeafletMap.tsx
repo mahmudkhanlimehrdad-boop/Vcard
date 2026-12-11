@@ -18,6 +18,17 @@ const GUILD_COLORS: Record<GuildType, string> = {
   salon: '#db2777',
   lawyer: '#4f46e5',
   freelancer: '#7c3aed',
+  realestate: '#b45309',
+  auto: '#dc2626',
+  bakery: '#d97706',
+  pharmacy: '#059669',
+  gold: '#ca8a04',
+  construction: '#9a3412',
+  academy: '#2563eb',
+  fitness: '#16a34a',
+  electronics: '#0891b2',
+  photography: '#9333ea',
+  travel: '#0d9488',
   other: '#475569',
 };
 
@@ -57,11 +68,14 @@ function createCardPinIcon(
 }
 
 function zoomForRadius(radiusKm: number): number {
-  if (radiusKm <= 1) return 14;
-  if (radiusKm <= 2) return 13;
-  if (radiusKm <= 5) return 12;
-  if (radiusKm <= 10) return 11;
-  return 10;
+  if (radiusKm <= 0.08) return 18;
+  if (radiusKm <= 0.25) return 17;
+  if (radiusKm <= 0.6) return 16;
+  if (radiusKm <= 1.2) return 15;
+  if (radiusKm <= 3) return 14;
+  if (radiusKm <= 6) return 13;
+  if (radiusKm <= 12) return 12;
+  return 11;
 }
 
 export const NearbyLeafletMap: React.FC<NearbyLeafletMapProps> = ({
@@ -140,7 +154,21 @@ export const NearbyLeafletMap: React.FC<NearbyLeafletMapProps> = ({
 
     mapRef.current = map;
 
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 120);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      observer.observe(containerRef.current);
+    }
+
     return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
       map.remove();
       mapRef.current = null;
       centerMarkerRef.current = null;
@@ -199,7 +227,7 @@ export const NearbyLeafletMap: React.FC<NearbyLeafletMapProps> = ({
   return (
     <div
       ref={containerRef}
-      className="w-full h-[380px] sm:h-[480px] rounded-2xl overflow-hidden border border-stone-200 dark:border-zinc-800 bg-stone-100 dark:bg-zinc-900 z-0"
+      className="w-full h-[300px] sm:h-[400px] lg:h-[460px] rounded-2xl overflow-hidden border border-stone-200 dark:border-zinc-800 bg-stone-100 dark:bg-zinc-900 z-0"
     />
   );
 };

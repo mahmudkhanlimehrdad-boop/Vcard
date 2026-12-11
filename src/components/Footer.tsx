@@ -18,6 +18,18 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         <div className="flex flex-wrap items-center gap-6 text-xs">
           <button
             type="button"
+            onClick={() => {
+              onNavigate('/');
+              setTimeout(() => {
+                document.getElementById('my-cards')?.scrollIntoView({ behavior: 'smooth' });
+              }, 90);
+            }}
+            className="hover:text-teal-700 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
+          >
+            کارت‌های من
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('/create')}
             className="hover:text-teal-700 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
           >
@@ -28,7 +40,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             onClick={() => onNavigate('/nearby')}
             className="hover:text-teal-700 dark:hover:text-teal-400 transition-colors whitespace-nowrap"
           >
-            کارت‌های اطراف
+            جستجوی کارت‌های نزدیک من
           </button>
           <button
             type="button"

@@ -5,6 +5,17 @@ export type GuildType =
   | 'salon'
   | 'lawyer'
   | 'freelancer'
+  | 'realestate'
+  | 'auto'
+  | 'bakery'
+  | 'pharmacy'
+  | 'gold'
+  | 'construction'
+  | 'academy'
+  | 'fitness'
+  | 'electronics'
+  | 'photography'
+  | 'travel'
   | 'other';
 
 export type TemplateCategory =
@@ -47,7 +58,18 @@ export type TemplateId =
   | 'isometric'
   | 'arch';
 
-export type CardFontId = 'vazirmatn' | 'naskh' | 'lalezar' | 'mono';
+export type CardFontId =
+  | 'vazirmatn'
+  | 'naskh'
+  | 'lalezar'
+  | 'mono'
+  | 'plex'
+  | 'kufi'
+  | 'amiri'
+  | 'markazi'
+  | 'readex'
+  | 'changa'
+  | 'gulzar';
 
 export type CardRadiusId = 'none' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -281,4 +303,5 @@ export interface CardRepository {
   saveCard(card: BusinessCard): Promise<BusinessCard>;
   deleteCard(id: string): Promise<void>;
   isSlugAvailable(slug: string, excludeCardId?: string): Promise<boolean>;
+  syncLocalCardsToCloud?: () => Promise<number>;
 }

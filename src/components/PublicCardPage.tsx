@@ -31,6 +31,7 @@ import {
 } from '../lib/qr';
 import {
   copyToClipboard,
+  decodeCardSharePayload,
   getAvailableMapLinks,
   getPublicCardUrl,
   shareCard,
@@ -69,20 +70,28 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
   useEffect(() => {
     let active = true;
     setLoading(true);
+    const dParam =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('d') || ''
+        : '';
+
     cardRepository
       .getCardBySlug(slug)
       .then((found) => {
         if (!active) return;
-        setCard(found);
+        const resolved =
+          found ?? (dParam ? decodeCardSharePayload(dParam, slug) : null);
+        setCard(resolved);
         setLoading(false);
-        if (found) {
-          void recordCardStat(found.id, 'totalViews', found.isDemo);
+        if (resolved) {
+          void recordCardStat(resolved.id, 'totalViews', resolved.isDemo);
         }
       })
       .catch((err) => {
         console.error('Public card load error:', err);
         if (!active) return;
-        setCard(null);
+        const fallback = dParam ? decodeCardSharePayload(dParam, slug) : null;
+        setCard(fallback);
         setLoading(false);
       });
     return () => {
@@ -142,16 +151,12 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
     (p) => Boolean(card.socials?.[p.key]?.trim())
   );
   const qrConfig = resolveQrConfig(card.qr);
-  const qrTargetUrl = getQrTargetUrl(card.slug);
+  const qrTargetUrl = getQrTargetUrl(card);
   const qrContrast = evaluateQrContrast(qrConfig);
 
   const handleNavigation = async () => {
     void recordCardStat(card.id, 'totalMapClicks', card.isDemo);
-    if (mapProviders.length === 1) {
-      window.open(mapProviders[0].url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (mapProviders.length > 1) {
+    if (mapProviders.length >= 1) {
       setMapModalOpen(true);
       return;
     }
@@ -183,7 +188,7 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
   };
 
   const handleCopyLink = async () => {
-    const ok = await copyToClipboard(getPublicCardUrl(card.slug));
+    const ok = await copyToClipboard(getPublicCardUrl(card));
     showToast(ok ? 'لینک کارت کپی شد' : 'امکان کپی وجود ندارد');
   };
 
@@ -281,35 +286,35 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
           </div>
 
           {/* Share, Copy Link & QR */}
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={handleShare}
-              className="px-3 py-2.5 min-h-[44px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="px-1.5 sm:px-2 py-2.5 min-h-[44px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-[10.5px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
             >
-              <Share2 className="w-4 h-4" />
-              <span>اشتراک‌گذاری</span>
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>اشتراک</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyLink}
-              className="px-3 py-2.5 min-h-[44px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="px-1.5 sm:px-2 py-2.5 min-h-[44px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 text-[10.5px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
             >
-              <Copy className="w-4 h-4" />
+              <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>کپی لینک</span>
             </button>
 
             <button
               type="button"
               onClick={() => setQrOpen((v) => !v)}
-              className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+              className={`px-1.5 sm:px-2 py-2.5 min-h-[44px] rounded-xl border text-[10.5px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                 qrOpen
                   ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300'
                   : 'border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800'
               }`}
             >
-              <QrCode className="w-4 h-4" />
+              <QrCode className="w-3.5 h-3.5 shrink-0" />
               <span>کد QR و چاپ</span>
             </button>
           </div>
@@ -394,10 +399,10 @@ export const PublicCardPage: React.FC<PublicCardPageProps> = ({
             <button
               type="button"
               onClick={() => onOpenPrint(card)}
-              className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2 text-center leading-snug transition-colors"
             >
-              <Printer className="w-4 h-4" />
-              نسخه آماده چاپ (کارت ۹×۵، استند A6، استیکر)
+              <Printer className="w-4 h-4 shrink-0" />
+              <span>نسخه آماده چاپ (کارت ۹×۵، استند A6، استیکر)</span>
             </button>
           </section>
         )}

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  ExternalLink,
   ImagePlus,
   Palette,
   Printer,
@@ -69,7 +70,7 @@ export const QrStudio: React.FC<QrStudioProps> = ({
 }) => {
   const plan = getPlanConfig(userPlan);
   const qr = useMemo(() => resolveQrConfig(card.qr), [card.qr]);
-  const targetUrl = useMemo(() => getQrTargetUrl(card.slug), [card.slug]);
+  const targetUrl = useMemo(() => getQrTargetUrl(card), [card]);
   const contrast = useMemo(() => evaluateQrContrast(qr), [qr]);
 
   const [extracting, setExtracting] = useState(false);
@@ -151,22 +152,22 @@ export const QrStudio: React.FC<QrStudioProps> = ({
 
       {/* Live Preview + Contrast Status + Export Actions */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-        <div className="md:col-span-5 p-5 rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900 flex flex-col items-center text-center space-y-4">
+        <div className="md:col-span-5 p-4 sm:p-5 rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900 flex flex-col items-center text-center space-y-4">
           <div
-            className="p-3 rounded-2xl border border-stone-200/80 dark:border-zinc-700 shadow-sm inline-flex items-center justify-center"
+            className="p-2.5 sm:p-3 max-w-full overflow-hidden rounded-2xl border border-stone-200/80 dark:border-zinc-700 shadow-sm inline-flex items-center justify-center"
             style={{ backgroundColor: qr.bgColor || '#ffffff' }}
           >
             <QrCodeCanvas
               url={targetUrl}
               config={qr}
               logoDataUrl={card.logoDataUrl}
-              size={220}
+              size={200}
             />
           </div>
 
-          <div className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700">
-            <span className="block text-[10px] text-slate-500 dark:text-zinc-400 mb-0.5">
-              مقصد دائمی اسکن (لینک کوتاه کارت):
+          <div className="w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 space-y-1.5">
+            <span className="block text-[10px] text-slate-500 dark:text-zinc-400">
+              مقصد اسکن QR (برای کاربران و غیرکاربران):
             </span>
             <span
               dir="ltr"
@@ -174,6 +175,15 @@ export const QrStudio: React.FC<QrStudioProps> = ({
             >
               {targetUrl}
             </span>
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:underline pt-0.5"
+            >
+              <ExternalLink className="w-3 h-3" />
+              آزمایش اسکن و مشاهده خروجی کارت
+            </a>
           </div>
 
           {/* Contrast Warning / Check */}
@@ -242,19 +252,19 @@ export const QrStudio: React.FC<QrStudioProps> = ({
               <button
                 type="button"
                 onClick={onOpenPrint}
-                className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-bold inline-flex items-center justify-center gap-2 text-center leading-snug transition-colors"
               >
-                <Printer className="w-4 h-4" />
-                صفحه آماده چاپ (کارت ۹×۵، استند A6، استیکر)
+                <Printer className="w-4 h-4 shrink-0" />
+                <span>صفحه آماده چاپ (کارت ۹×۵، استند A6، استیکر)</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onOpenPricing ?? onOpenPrint}
-                className="w-full px-4 py-2.5 min-h-[44px] rounded-xl border border-teal-700/40 bg-teal-50/70 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300 text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-teal-700/40 bg-teal-50/70 dark:bg-teal-950/30 text-teal-800 dark:text-teal-300 text-xs font-bold inline-flex items-center justify-center gap-2 text-center leading-snug transition-colors"
               >
-                <Printer className="w-4 h-4" />
-                صفحه آماده چاپ و خروجی SVG (ارتقا به حرفه‌ای)
+                <Printer className="w-4 h-4 shrink-0" />
+                <span>صفحه آماده چاپ و خروجی SVG (ارتقا به حرفه‌ای)</span>
               </button>
             )}
           </div>
@@ -361,9 +371,9 @@ export const QrStudio: React.FC<QrStudioProps> = ({
                 </div>
                 <input
                   type="range"
-                  min={18}
-                  max={45}
-                  value={Math.round(qr.logoSize * 100)}
+                  min={16}
+                  max={30}
+                  value={Math.min(30, Math.round(qr.logoSize * 100))}
                   disabled={!card.logoDataUrl || !qr.includeLogo}
                   onChange={(e) => patchQr({ logoSize: Number(e.target.value) / 100 })}
                   className="w-full accent-teal-700 disabled:opacity-40"
@@ -485,7 +495,7 @@ export const QrStudio: React.FC<QrStudioProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-stone-200 dark:border-zinc-700 bg-stone-50/60 dark:bg-zinc-800/50 cursor-pointer">
                 <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                   {qr.colorMode === 'gradient' ? 'رنگ شروع' : 'رنگ نقاط'}

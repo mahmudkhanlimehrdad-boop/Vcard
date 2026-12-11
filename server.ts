@@ -5,7 +5,9 @@ import { fileURLToPath } from 'url';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   collection,
+  doc,
   endAt,
+  getDoc,
   getDocs,
   getFirestore,
   limit,
@@ -42,6 +44,17 @@ const ALLOWED_GUILDS = new Set<GuildType>([
   'salon',
   'lawyer',
   'freelancer',
+  'realestate',
+  'auto',
+  'bakery',
+  'pharmacy',
+  'gold',
+  'construction',
+  'academy',
+  'fitness',
+  'electronics',
+  'photography',
+  'travel',
   'other',
 ]);
 
@@ -79,6 +92,7 @@ interface RawNearbyRecord {
   lng: number;
   geohash: string;
   updatedAt: string;
+  ownerId?: string;
   source: 'firestore' | 'sample-b';
 }
 
@@ -132,6 +146,7 @@ async function fetchFirestoreByGeohashPrefixes(
             lng,
             geohash,
             updatedAt: toIsoString(d.updatedAt),
+            ownerId: typeof d.ownerId === 'string' ? d.ownerId : undefined,
             source: d.isSampleB ? 'sample-b' : 'firestore',
           });
         });
@@ -168,13 +183,14 @@ async function startServer() {
       guild?: unknown;
       sort?: unknown;
       excludeIds?: unknown;
+      excludeOwnerId?: unknown;
     };
 
     const lat = Number(body.lat);
     const lng = Number(body.lng);
     const rawRadius = Number(body.radiusKm ?? 5);
     const radiusKm = Number.isFinite(rawRadius)
-      ? Math.min(50, Math.max(0.5, rawRadius))
+      ? Math.min(50, Math.max(0.05, rawRadius))
       : 5;
 
     if (
@@ -202,6 +218,11 @@ async function startServer() {
         ? body.excludeIds.filter((v): v is string => typeof v === 'string').slice(0, 100)
         : []
     );
+
+    const excludeOwnerId =
+      typeof body.excludeOwnerId === 'string'
+        ? body.excludeOwnerId.trim().slice(0, 128)
+        : '';
 
     const geohashPrefixes = getGeohashSearchPrefixes(lat, lng, radiusKm);
     const firestoreRecords = await fetchFirestoreByGeohashPrefixes(geohashPrefixes);
@@ -244,6 +265,9 @@ async function startServer() {
 
     for (const item of candidates) {
       if (excludeSet.has(item.id)) continue;
+      if (excludeOwnerId && item.source !== 'sample-b' && item.ownerId === excludeOwnerId) {
+        continue;
+      }
       if (guildFilter !== 'all' && item.guild !== guildFilter) continue;
 
       const distanceKm = haversineDistanceKm(lat, lng, item.lat, item.lng);
@@ -316,6 +340,176 @@ async function startServer() {
     });
   });
 
+  // Public server-side card lookup relay for /c/{slug} when client Firestore WebChannel is throttled
+  app.get('/api/cards/public', async (req, res) => {
+    const rawSlug = String(req.query.slug || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '');
+    if (!rawSlug || rawSlug.length < 3 || rawSlug.length > 80) {
+      res.status(400).json({ error: 'نامک کارت معتبر نیست.' });
+      return;
+    }
+
+    try {
+      const slugSnap = await getDoc(doc(db, 'slugs', rawSlug));
+      if (!slugSnap.exists()) {
+        res.status(404).json({ card: null });
+        return;
+      }
+      const cardId = String(slugSnap.data().cardId || '');
+      if (!cardId) {
+        res.status(404).json({ card: null });
+        return;
+      }
+      const cardSnap = await getDoc(doc(db, 'cards', cardId));
+      if (!cardSnap.exists()) {
+        res.status(404).json({ card: null });
+        return;
+      }
+      const data = cardSnap.data() as Record<string, unknown>;
+      res.json({
+        card: {
+          ...data,
+          id: cardSnap.id,
+          createdAt: toIsoString(data.createdAt),
+          updatedAt: toIsoString(data.updatedAt),
+        },
+      });
+    } catch {
+      res.status(502).json({ error: 'خطا در دریافت اطلاعات کارت از سرور.' });
+    }
+  });
+
+  // Unified places search (Neshan if configured, with automatic OpenStreetMap Nominatim fallback)
+  app.get('/api/places/search', async (req, res) => {
+    const term = String(req.query.term || '').trim().slice(0, 120);
+    const lat = Number(req.query.lat ?? 35.6997);
+    const lng = Number(req.query.lng ?? 51.338);
+    if (!term) {
+      res.json({ items: [] });
+      return;
+    }
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      res.status(400).json({ error: 'مختصات جغرافیایی نامعتبر است.' });
+      return;
+    }
+
+    const coordMatch = term.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,،\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (coordMatch) {
+      const parsedLat = Number(coordMatch[1]);
+      const parsedLng = Number(coordMatch[2]);
+      if (
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        parsedLat >= -90 &&
+        parsedLat <= 90 &&
+        parsedLng >= -180 &&
+        parsedLng <= 180
+      ) {
+        res.json({
+          items: [
+            {
+              title: `مختصات (${parsedLat.toFixed(4)}, ${parsedLng.toFixed(4)})`,
+              address: 'مختصات جغرافیایی واردشده',
+              lat: parsedLat,
+              lng: parsedLng,
+              source: 'coords',
+            },
+          ],
+        });
+        return;
+      }
+    }
+
+    const apiKey = process.env.NESHAN_API_KEY;
+    if (apiKey) {
+      try {
+        const url = `https://api.neshan.org/v1/search?term=${encodeURIComponent(
+          term
+        )}&lat=${lat}&lng=${lng}`;
+        const upstream = await fetch(url, {
+          headers: { 'Api-Key': apiKey },
+        });
+        if (upstream.ok) {
+          const json = (await upstream.json()) as {
+            items?: { title?: string; address?: string; location?: { y: number; x: number } }[];
+          };
+          const mapped = (json.items || [])
+            .filter(
+              (item) =>
+                item.location &&
+                Number.isFinite(item.location.y) &&
+                Number.isFinite(item.location.x)
+            )
+            .slice(0, 6)
+            .map((item) => ({
+              title: String(item.title || term),
+              address: String(item.address || ''),
+              lat: Number(item.location!.y),
+              lng: Number(item.location!.x),
+              source: 'neshan',
+            }));
+          if (mapped.length > 0) {
+            res.json({ items: mapped });
+            return;
+          }
+        }
+      } catch {
+        // Fall through to Nominatim
+      }
+    }
+
+    try {
+      const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=fa&limit=6&countrycodes=ir&q=${encodeURIComponent(
+        term
+      )}`;
+      const upstream = await fetch(nominatimUrl, {
+        headers: {
+          'User-Agent': 'KartNegarApp/1.0',
+          Accept: 'application/json',
+        },
+      });
+      if (!upstream.ok) {
+        res.json({ items: [] });
+        return;
+      }
+      const rows = (await upstream.json()) as {
+        display_name?: string;
+        name?: string;
+        lat?: string;
+        lon?: string;
+      }[];
+      const mapped = (Array.isArray(rows) ? rows : [])
+        .map((row) => {
+          const pLat = Number(row.lat);
+          const pLng = Number(row.lon);
+          const full = String(row.display_name || row.name || term);
+          const parts = full.split('،').map((s) => s.trim()).filter(Boolean);
+          const title = String(row.name || parts[0] || term);
+          const address = parts.slice(0, 3).join('، ');
+          return {
+            title,
+            address,
+            lat: pLat,
+            lng: pLng,
+            source: 'osm',
+          };
+        })
+        .filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lng));
+      res.json({ items: mapped });
+    } catch {
+      res.json({ items: [] });
+    }
+  });
+
   // Optional Neshan API server-side proxy when NESHAN_API_KEY is configured in environment
   app.get('/api/neshan/search', async (req, res) => {
     const apiKey = process.env.NESHAN_API_KEY;
@@ -323,11 +517,15 @@ async function startServer() {
       res.status(503).json({ error: 'NESHAN_API_KEY تنظیم نشده است.' });
       return;
     }
-    const term = String(req.query.term || '').trim();
+    const term = String(req.query.term || '').trim().slice(0, 120);
     const lat = Number(req.query.lat ?? 35.6997);
     const lng = Number(req.query.lng ?? 51.338);
     if (!term) {
       res.json({ items: [] });
+      return;
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      res.status(400).json({ error: 'مختصات جغرافیایی نامعتبر است.' });
       return;
     }
     try {
@@ -359,10 +557,31 @@ async function startServer() {
     });
   }
 
-  const port = Number(process.env.PORT || 3000);
+  const port = resolvePort();
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });
 }
 
-void startServer();
+function resolvePort(): number {
+  const portFlagIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
+  if (portFlagIdx !== -1 && process.argv[portFlagIdx + 1]) {
+    const cliPort = Number(process.argv[portFlagIdx + 1]);
+    if (Number.isInteger(cliPort) && cliPort > 0 && cliPort <= 65535) {
+      return cliPort;
+    }
+  }
+  const portEq = process.argv.find((arg) => arg.startsWith('--port='));
+  if (portEq) {
+    const cliPort = Number(portEq.split('=')[1]);
+    if (Number.isInteger(cliPort) && cliPort > 0 && cliPort <= 65535) {
+      return cliPort;
+    }
+  }
+  return Number(process.env.PORT || 3000);
+}
+
+startServer().catch((err) => {
+  console.error('Server startup error:', err);
+  process.exit(1);
+});

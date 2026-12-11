@@ -2,12 +2,23 @@ import React from 'react';
 import {
   Briefcase,
   Building2,
+  Cake,
+  Camera,
+  Car,
   Coffee,
+  Dumbbell,
+  Gem,
   Globe,
+  GraduationCap,
+  Hammer,
+  Home,
   Laptop,
+  Pill,
+  Plane,
   Scale,
   Scissors,
   ShoppingBag,
+  Smartphone,
   Stethoscope,
 } from 'lucide-react';
 import type { GuildType, SocialLinks } from '../types';
@@ -32,6 +43,28 @@ export function GuildIcon({
       return <Scale className={className} />;
     case 'freelancer':
       return <Laptop className={className} />;
+    case 'realestate':
+      return <Home className={className} />;
+    case 'auto':
+      return <Car className={className} />;
+    case 'bakery':
+      return <Cake className={className} />;
+    case 'pharmacy':
+      return <Pill className={className} />;
+    case 'gold':
+      return <Gem className={className} />;
+    case 'construction':
+      return <Hammer className={className} />;
+    case 'academy':
+      return <GraduationCap className={className} />;
+    case 'fitness':
+      return <Dumbbell className={className} />;
+    case 'electronics':
+      return <Smartphone className={className} />;
+    case 'photography':
+      return <Camera className={className} />;
+    case 'travel':
+      return <Plane className={className} />;
     default:
       return <Briefcase className={className} />;
   }

@@ -94,9 +94,10 @@ export function decodeGeohashBounds(geohash: string): GeoBounds {
 
 /**
  * Picks optimal geohash prefix length so the 3x3 cell grid covers the search radius.
- * Precision 4 (~39km x 20km), 5 (~4.9km x 4.9km), 6 (~1.2km x 0.6km).
+ * Precision 4 (~39km x 20km), 5 (~4.9km x 4.9km), 6 (~1.2km x 0.6km), 7 (~153m x 153m).
  */
 export function selectGeohashPrecision(radiusKm: number): number {
+  if (radiusKm <= 0.15) return 7;
   if (radiusKm <= 1.2) return 6;
   if (radiusKm <= 6) return 5;
   if (radiusKm <= 28) return 4;
@@ -165,4 +166,18 @@ export function formatDistanceFa(distanceKm: number): string {
   }
   const rounded = distanceKm < 10 ? distanceKm.toFixed(1) : String(Math.round(distanceKm));
   return `${toFa(rounded.replace('.', '٫'))} کیلومتر`;
+}
+
+export function formatRadiusLabelFa(radiusKm: number): string {
+  const toFa = (v: string) =>
+    v.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)] ?? d);
+
+  if (radiusKm < 1) {
+    const meters = Math.round(radiusKm * 1000);
+    return `${toFa(String(meters))} متر`;
+  }
+  const formatted = Number.isInteger(radiusKm)
+    ? String(radiusKm)
+    : radiusKm.toFixed(1).replace('.', '٫');
+  return `${toFa(formatted)} کیلومتر`;
 }

@@ -98,7 +98,7 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
           return (
             <article
               key={tpl.id}
-              className="flex flex-col justify-between p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800"
+              className="flex flex-col justify-between p-4 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800"
             >
               <div>
                 <div className="flex items-start justify-between gap-4 mb-5">
@@ -132,11 +132,11 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                 </div>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div className="mt-6 pt-4 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5">
                 <button
                   type="button"
                   onClick={() => onSelectTemplate(tpl.id)}
-                  className="px-4 py-2.5 min-h-[42px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+                  className="flex-1 sm:flex-initial justify-center px-4 py-2.5 min-h-[44px] rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
                 >
                   انتخاب این قالب
                   <ArrowUpLeft className="w-4 h-4" />
@@ -145,7 +145,7 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
                 <button
                   type="button"
                   onClick={() => onPreviewSlug(sampleCard.slug)}
-                  className="px-3.5 py-2.5 min-h-[42px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                  className="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 min-h-[44px] rounded-xl border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Eye className="w-4 h-4" />
                   پیش‌نمایش صفحه عمومی
